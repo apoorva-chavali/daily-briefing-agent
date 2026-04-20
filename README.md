@@ -2,6 +2,9 @@
 
 An AI-powered daily planner built on [Cloudflare Workers](https://workers.cloudflare.com/) using the [Cloudflare Agents SDK](https://developers.cloudflare.com/agents/). Chat naturally to manage tasks, get a daily briefing, and track streaks — all backed by a persistent Durable Object.
 
+<img width="2872" height="1462" alt="image" src="https://github.com/user-attachments/assets/54a30e6f-12a7-4e94-958e-ee8bef57f3ad" />
+
+
 ## Features
 
 - **Conversational task management** — add, complete, edit, and delete tasks by chatting
