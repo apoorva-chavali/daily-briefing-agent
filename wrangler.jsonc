@@ -1,0 +1,40 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "daily-briefing-agent",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-04-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["BriefingAgent"]
+    },
+    {
+      "tag": "v2",
+      "deleted_classes": ["BriefingAgent"]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": ["BriefingAgent"]
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "BRIEFING_AGENT",
+        "class_name": "BriefingAgent"
+      }
+    ]
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true
+  }
+}

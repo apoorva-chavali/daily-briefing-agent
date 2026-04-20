@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily Briefing Agent</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#0f0f0f;color:#e8e6e0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+header{padding:12px 20px;border-bottom:1px solid #222;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+h1{font-size:15px;font-weight:500;color:#ccc}
+.streak{font-size:12px;color:#f59e0b;font-weight:500}
+.layout{display:flex;flex:1;overflow:hidden}
+
+/* Left: sessions */
+.sessions{width:190px;border-right:1px solid #222;display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+.sessions-head{padding:10px 12px;display:flex;align-items:center;justify-content:space-between}
+.sessions-head span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#555}
+.new-session-btn{font-size:18px;color:#666;background:none;border:none;cursor:pointer;line-height:1;padding:0 2px}
+.new-session-btn:hover{color:#ccc}
+.session-list{flex:1;overflow-y:auto;padding:4px 8px;display:flex;flex-direction:column;gap:2px}
+.session-item{padding:7px 10px;border-radius:7px;cursor:pointer;font-size:13px;color:#888;display:flex;align-items:center;justify-content:space-between;gap:4px}
+.session-item:hover{background:#1a1a1a;color:#ccc}
+.session-item.active{background:#1e1e1e;color:#e8e6e0}
+.session-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.del-btn{opacity:0;font-size:14px;color:#555;background:none;border:none;cursor:pointer;flex-shrink:0;padding:0 2px}
+.session-item:hover .del-btn{opacity:1}
+.del-btn:hover{color:#e55}
+
+/* Right panel */
+.right{flex:1;display:flex;overflow:hidden}
+
+/* Tasks sidebar */
+.tasks-panel{width:210px;border-left:1px solid #222;display:flex;flex-direction:column;overflow:hidden;flex-shrink:0}
+.tasks-head{padding:10px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#555}
+.tasks-body{flex:1;overflow-y:auto;padding:4px 10px 10px}
+.task-section-label{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#444;margin:10px 0 4px}
+.task-card{background:#1a1a1a;border-radius:7px;padding:7px 9px;margin-bottom:5px;font-size:12px;color:#ccc;border-left:3px solid #333}
+.task-card.high{border-color:#ef4444}
+.task-card.medium{border-color:#f59e0b}
+.task-card.low{border-color:#22c55e}
+.task-card .due{font-size:10px;color:#555;margin-top:2px}
+.task-card .due.overdue{color:#ef4444}
+.briefing-btn{margin:8px 10px 4px;padding:8px 10px;background:#1a1a1a;border:1px solid #2a2a2a;border-radius:8px;color:#aaa;font-size:12px;cursor:pointer;text-align:left;flex-shrink:0}
+.briefing-btn:hover{background:#222}
+.clear-tasks-btn{margin:0 10px 10px;padding:6px 10px;background:none;border:1px solid #2a2a2a;border-radius:8px;color:#555;font-size:11px;cursor:pointer;text-align:left;flex-shrink:0}
+.clear-tasks-btn:hover{border-color:#e55;color:#e55}
+.task-card{position:relative;padding-left:26px}
+.task-check{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:14px;height:14px;border-radius:50%;border:1.5px solid #444;background:none;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:9px;color:transparent;transition:border-color .15s,background .15s,color .15s;opacity:0}
+.task-card:hover .task-check{opacity:1}
+.task-check:hover{border-color:#22c55e;color:#22c55e}
+.task-del{position:absolute;top:4px;right:5px;font-size:12px;color:#333;background:none;border:none;cursor:pointer;line-height:1;opacity:0}
+.task-card:hover .task-del{opacity:1}
+.task-del:hover{color:#e55}
+
+/* Daily log */
+.log-toggle{margin:0 10px 4px;font-size:11px;color:#555;background:none;border:none;cursor:pointer;text-align:left;padding:2px 0}
+.log-toggle:hover{color:#888}
+.log-section{padding:0 10px;display:none}
+.log-section.open{display:block}
+.log-day{margin-bottom:8px}
+.log-day-label{font-size:10px;color:#444;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px}
+.log-task{font-size:11px;color:#555;padding:2px 0;display:flex;gap:5px}
+.log-task::before{content:"✓";color:#22c55e;flex-shrink:0}
+
+/* Chat */
+.chat{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.messages{flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px}
+.msg{max-width:640px;width:100%}
+.msg.user{align-self:flex-end}
+.msg .label{font-size:10px;color:#444;margin-bottom:3px}
+.msg.user .label{text-align:right}
+.bubble{padding:10px 14px;border-radius:12px;font-size:14px;line-height:1.6}
+.msg.user .bubble{background:#252525;border-radius:12px 12px 2px 12px}
+.msg.assistant .bubble{background:#181818;border:1px solid #222;border-radius:12px 12px 12px 2px;color:#d4d2cc}
+.input-bar{padding:12px 20px;border-top:1px solid #222;display:flex;gap:8px;flex-shrink:0}
+textarea{flex:1;background:#181818;border:1px solid #2a2a2a;border-radius:10px;color:#e8e6e0;font-size:14px;padding:9px 13px;resize:none;height:42px;font-family:inherit;outline:none}
+textarea:focus{border-color:#444}
+.send{padding:9px 16px;background:#e8e6e0;color:#0f0f0f;border:none;border-radius:10px;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}
+.send:hover{background:#fff}
+.send:disabled{opacity:.35;cursor:default}
+.thinking{display:flex;gap:4px;align-items:center;padding:10px 14px}
+.dot{width:5px;height:5px;border-radius:50%;background:#444;animation:bounce 1.2s infinite}
+.dot:nth-child(2){animation-delay:.2s}
+.dot:nth-child(3){animation-delay:.4s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-5px)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Daily Briefing Agent</h1>
+  <span class="streak" id="streak-display"></span>
+</header>
+<div class="layout">
+  <nav class="sessions">
+    <div class="sessions-head">
+      <span>Chats</span>
+      <button class="new-session-btn" onclick="newSession()" title="New chat">+</button>
+    </div>
+    <div class="session-list" id="session-list"></div>
+  </nav>
+  <div class="right">
+    <section class="chat">
+      <div class="messages" id="messages"></div>
+      <div class="input-bar">
+        <textarea id="input" placeholder="Type a message..." onkeydown="handleKey(event)"></textarea>
+        <button class="send" id="send-btn" onclick="sendFromInput()">Send</button>
+      </div>
+    </section>
+    <aside class="tasks-panel">
+      <div class="tasks-head">Tasks</div>
+      <div class="tasks-body" id="tasks-body"></div>
+      <button class="briefing-btn" onclick="sendMsg('Give me my daily briefing')">☀️ Daily briefing</button>
+      <button class="clear-tasks-btn" onclick="clearAllTasks()">✕ Clear all tasks</button>
+      <button class="log-toggle" id="log-toggle" onclick="toggleLog()">▸ Past days</button>
+      <div class="log-section" id="log-section"></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+let currentSessionId = null;
+let appState = null;
+
+async function loadState() {
+  const res = await fetch('/api/state');
+  if (!res.ok) { console.error('Failed to load state:', res.status); return; }
+  appState = await res.json();
+  renderSessions();
+  renderTasks();
+  renderStreak();
+  renderLog();
+  if (!currentSessionId && appState.sessions.length === 0) {
+    await newSession('General');
+  } else if (!currentSessionId && appState.sessions.length > 0) {
+    switchSession(appState.sessions[appState.sessions.length - 1].id);
+  }
+}
+
+function renderStreak() {
+  const dates = appState.checkInDates || [];
+  const streak = calcStreak(dates);
+  const el = document.getElementById('streak-display');
+  el.textContent = streak > 0 ? `🔥 ${streak} day streak` : '';
+}
+
+function calcStreak(dates) {
+  if (!dates.length) return 0;
+  const unique = [...new Set(dates)].sort().reverse();
+  const tod = new Date().toISOString().split('T')[0];
+  let streak = 0, cursor = tod;
+  for (const d of unique) {
+    if (d === cursor) {
+      streak++;
+      const dt = new Date(cursor);
+      dt.setDate(dt.getDate() - 1);
+      cursor = dt.toISOString().split('T')[0];
+    } else break;
+  }
+  return streak;
+}
+
+function renderSessions() {
+  const list = document.getElementById('session-list');
+  list.innerHTML = '';
+  (appState.sessions || []).forEach(s => {
+    const div = document.createElement('div');
+    div.className = 'session-item' + (s.id === currentSessionId ? ' active' : '');
+    div.innerHTML = `<span class="session-name">${s.name}</span><button class="del-btn" onclick="deleteSession(event,'${s.id}')">×</button>`;
+    div.addEventListener('click', () => switchSession(s.id));
+    list.appendChild(div);
+  });
+}
+
+
+function renderTasks() {
+  const body = document.getElementById('tasks-body');
+  const tod = new Date().toISOString().split('T')[0];
+  const taskDict = appState.tasks || {};
+  const allActive = Object.values(taskDict).flat().filter(t => !t.completed);
+  const overdue = allActive.filter(t => t.dueDate < tod);
+  const dueToday = allActive.filter(t => t.dueDate === tod);
+  const rest = allActive.filter(t => t.dueDate > tod);
+
+  let html = '';
+  if (overdue.length) {
+    html += `<div class="task-section-label">Overdue</div>`;
+    overdue.forEach(t => { html += taskCard(t, true); });
+  }
+  if (dueToday.length) {
+    html += `<div class="task-section-label">Due today</div>`;
+    dueToday.forEach(t => { html += taskCard(t, false); });
+  }
+  if (rest.length) {
+    html += `<div class="task-section-label">Upcoming</div>`;
+    rest.forEach(t => { html += taskCard(t, false); });
+  }
+  if (!allActive.length) html = `<div style="font-size:12px;color:#444;padding:8px 2px">No active tasks</div>`;
+  body.innerHTML = html;
+}
+
+function taskCard(t, overdue) {
+  return `<div class="task-card ${t.priority}">
+    <button class="task-check" onclick="completeTask(event,'${t.id}')" title="Mark complete">✓</button>
+    <button class="task-del" onclick="deleteTask(event,'${t.id}')" title="Delete">×</button>
+    ${t.text}
+    ${t.dueDate ? `<div class="due${overdue?' overdue':''}">${overdue?'⚠ ':''} ${t.dueDate}</div>` : ''}
+  </div>`;
+}
+
+async function completeTask(e, id) {
+  e.stopPropagation();
+  const btn = e.currentTarget;
+  btn.style.background = '#22c55e';
+  btn.style.borderColor = '#22c55e';
+  btn.style.color = '#fff';
+  await fetch('/api/task/complete', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ id })
+  });
+  const fresh = await fetch('/api/state').then(r => r.json());
+  appState = fresh;
+  renderTasks(); renderLog();
+}
+
+async function deleteTask(e, id) {
+  e.stopPropagation();
+  await fetch('/api/task/delete', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ id })
+  });
+  const fresh = await fetch('/api/state').then(r => r.json());
+  appState = fresh;
+  renderTasks();
+}
+
+async function clearAllTasks() {
+  if (!confirm('Clear all tasks?')) return;
+  await fetch('/api/tasks/clear', { method: 'POST' });
+  const fresh = await fetch('/api/state').then(r => r.json());
+  appState = fresh;
+  renderTasks(); renderLog();
+}
+
+function renderLog() {
+  const sec = document.getElementById('log-section');
+  const taskDict = appState.tasks || {};
+  const completed = Object.values(taskDict).flat().filter(t => t.completed && t.completedOn);
+  if (!completed.length) {
+    sec.innerHTML = '<div style="font-size:11px;color:#444;padding:4px 0">No completed tasks yet</div>';
+    return;
+  }
+  const byDate = {};
+  for (const t of completed) {
+    if (!byDate[t.completedOn]) byDate[t.completedOn] = [];
+    byDate[t.completedOn].push(t);
+  }
+  const sorted = Object.keys(byDate).sort((a, b) => b.localeCompare(a));
+  sec.innerHTML = sorted.map(date => `
+    <div class="log-day">
+      <div class="log-day-label">${date}</div>
+      ${byDate[date].map(t => `<div class="log-task">${t.text}</div>`).join('')}
+    </div>`).join('');
+}
+
+function toggleLog() {
+  const sec = document.getElementById('log-section');
+  const btn = document.getElementById('log-toggle');
+  const open = sec.classList.toggle('open');
+  btn.textContent = (open ? '▾' : '▸') + ' Past days';
+}
+
+function switchSession(id) {
+  currentSessionId = id;
+  renderSessions();
+  const session = appState.sessions.find(s => s.id === id);
+  const msgs = document.getElementById('messages');
+  msgs.innerHTML = '';
+  if (!session) return;
+  if (session.messages.length === 0) {
+    appendMsg('assistant', `You're in "${session.name}". How can I help?`);
+  } else {
+    session.messages.forEach(m => appendMsg(m.role, m.content));
+  }
+}
+
+async function newSession(name) {
+  const n = name || prompt('Chat name:', 'New chat');
+  if (!n) return;
+  const res = await fetch('/api/session/create', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ name: n }) });
+  const session = await res.json();
+  appState.sessions.push(session);
+  renderSessions();
+  switchSession(session.id);
+}
+
+async function deleteSession(e, id) {
+  e.stopPropagation();
+  if (!confirm('Delete this chat?')) return;
+  await fetch('/api/session/delete', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ sessionId: id }) });
+  appState.sessions = appState.sessions.filter(s => s.id !== id);
+  if (currentSessionId === id) {
+    currentSessionId = null;
+    document.getElementById('messages').innerHTML = '';
+  }
+  renderSessions();
+  if (!currentSessionId && appState.sessions.length > 0) switchSession(appState.sessions[appState.sessions.length-1].id);
+}
+
+async function sendMsg(text) {
+  if (!currentSessionId) return;
+  const sendBtn = document.getElementById('send-btn');
+  appendMsg('user', text);
+  sendBtn.disabled = true;
+
+  const thinking = document.createElement('div');
+  thinking.className = 'msg assistant'; thinking.id = 'thinking';
+  thinking.innerHTML = '<div class="label">assistant</div><div class="bubble"><div class="thinking"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div></div>';
+  document.getElementById('messages').appendChild(thinking);
+  document.getElementById('messages').scrollTop = 99999;
+
+  try {
+    const res = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ sessionId: currentSessionId, message: text }) });
+    const data = await res.json();
+    document.getElementById('thinking')?.remove();
+    appendMsg('assistant', data.reply);
+
+    const freshState = await fetch('/api/state').then(r => r.json());
+    appState = freshState;
+    renderTasks(); renderStreak(); renderLog(); renderSessions();
+  } catch(e) {
+    document.getElementById('thinking')?.remove();
+    appendMsg('assistant', 'Something went wrong. Please try again.');
+  }
+  sendBtn.disabled = false;
+}
+
+function appendMsg(role, content) {
+  const msgs = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.innerHTML = `<div class="label">${role}</div><div class="bubble">${content.replace(/\n/g,'<br>')}</div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = 99999;
+}
+
+function sendFromInput() {
+  const inp = document.getElementById('input');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  sendMsg(text);
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendFromInput(); }
+}
+
+loadState();
+</script>
+</body>
+</html>
