@@ -50,6 +50,28 @@ function tomorrow(): string {
   const d = new Date(); d.setDate(d.getDate() + 1);
   return d.toISOString().split("T")[0];
 }
+
+/** Returns a human-readable date reference block for the system prompt, e.g.:
+ *  Today (Monday) = 2026-04-20
+ *  Tuesday        = 2026-04-21
+ *  Wednesday      = 2026-04-22
+ *  ...
+ *  Next Monday    = 2026-04-27
+ */
+function weekDateContext(): string {
+  const DAY_NAMES = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  const base = new Date();
+  const todayName = DAY_NAMES[base.getDay()];
+  const lines: string[] = [`Today (${todayName}) = ${base.toISOString().split("T")[0]}`];
+  for (let i = 1; i <= 7; i++) {
+    const d = new Date(base);
+    d.setDate(base.getDate() + i);
+    const name = DAY_NAMES[d.getDay()];
+    const label = i === 7 ? `Next ${name}` : name;
+    lines.push(`${label.padEnd(15)}= ${d.toISOString().split("T")[0]}`);
+  }
+  return lines.join("\n");
+}
 function shortId(): string { return Math.random().toString(36).slice(2, 7); }
 
 function calcStreak(dates: string[]): number {
@@ -71,7 +93,7 @@ function allTasks(td: TaskDict): Task[] {
   return Object.values(td).flat();
 }
 
-const KNOWN_TOOLS = ["add_task", "complete_task", "delete_task", "edit_task", "list_tasks", "get_briefing", "set_name"];
+const KNOWN_TOOLS = ["add_task", "bulk_add_tasks", "complete_task", "delete_task", "edit_task", "list_tasks", "get_briefing", "set_name"];
 
 // Parses tool calls the model emitted as plain text instead of structured tool_calls.
 // Handles JSON format AND Python-style calls like: add_task('buy milk', '2026-04-20', 'medium')
@@ -226,6 +248,33 @@ const TOOLS = [
   {
     type: "function",
     function: {
+      name: "bulk_add_tasks",
+      description:
+        "Add multiple tasks at once. Use this whenever the user pastes a paragraph, list, brain-dump, or description containing more than one thing to do. Extract every actionable item — do not merge them.",
+      parameters: {
+        type: "object",
+        properties: {
+          tasks: {
+            type: "array",
+            description: "Array of tasks to add",
+            items: {
+              type: "object",
+              properties: {
+                text:     { type: "string", description: "Task description" },
+                priority: { type: "string", enum: ["high", "medium", "low"] },
+                dueDate:  { type: "string", description: "Due date YYYY-MM-DD. Default to today if unclear." },
+              },
+              required: ["text", "priority", "dueDate"],
+            },
+          },
+        },
+        required: ["tasks"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "set_name",
       description: "Set the user's name",
       parameters: {
@@ -345,14 +394,22 @@ export class BriefingAgent extends Agent<Env, BriefingState> {
 
   private executeTool(draft: BriefingState, name: string, args: Record<string, any>): string {
     switch (name) {
-      case "add_task":      return this.draftAddTask(draft, args.text, args.priority, args.dueDate);
-      case "complete_task": return this.draftCompleteTask(draft, args.id);
-      case "delete_task":   return this.draftDeleteTask(draft, args.id);
-      case "edit_task":     return this.draftEditTask(draft, args.id, args.text, args.priority, args.dueDate);
-      case "list_tasks":    return this.draftListTasks(draft);
-      case "get_briefing":  return this.draftGetBriefing(draft);
-      case "set_name":      draft.userName = args.name; return JSON.stringify({ success: true, name: args.name });
-      default:              return JSON.stringify({ error: "Unknown tool" });
+      case "add_task":       return this.draftAddTask(draft, args.text, args.priority, args.dueDate);
+      case "bulk_add_tasks": {
+        let raw = args.tasks ?? [];
+        if (typeof raw === "string") { try { raw = JSON.parse(raw); } catch { raw = []; } }
+        if (!Array.isArray(raw)) raw = Object.values(raw);
+        const items: Array<{ text: string; priority: string; dueDate: string }> = raw;
+        const ids = items.map(t => this.draftAddTask(draft, t.text, t.priority as Priority, t.dueDate));
+        return JSON.stringify({ added: ids.length, ids });
+      }
+      case "complete_task":  return this.draftCompleteTask(draft, args.id);
+      case "delete_task":    return this.draftDeleteTask(draft, args.id);
+      case "edit_task":      return this.draftEditTask(draft, args.id, args.text, args.priority, args.dueDate);
+      case "list_tasks":     return this.draftListTasks(draft);
+      case "get_briefing":   return this.draftGetBriefing(draft);
+      case "set_name":       draft.userName = args.name; return JSON.stringify({ success: true, name: args.name });
+      default:               return JSON.stringify({ error: "Unknown tool" });
     }
   }
 
@@ -388,11 +445,14 @@ export class BriefingAgent extends Agent<Env, BriefingState> {
     session.messages.push({ role: "user", content: userMessage });
 
     const system = `You are a smart personal productivity assistant for ${draft.userName}.
-Today is ${today()}. Tomorrow is ${tomorrow()}.
+
+DATE REFERENCE (use these exact dates when the user says day names):
+${weekDateContext()}
 
 You have tools to manage tasks and generate briefings.
 Understand the user's intent from natural language and act on it.
-If the user describes ANYTHING they need to do — in any phrasing — call add_task.
+If the user describes a single thing to do, call add_task.
+If the user sends a paragraph, list, brain-dump, or describes multiple things to do at once, call bulk_add_tasks with ALL of them in one shot — extract every actionable item individually, do not merge them.
 If no due date is mentioned, use today. If no priority is clear, use medium.
 Never refuse. Always interpret charitably. Be friendly and concise.
 
